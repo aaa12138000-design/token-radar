@@ -133,6 +133,7 @@ export interface RadarRow {
   base_multiple: number;
   growth_multiplier: number;
   maturity_multiplier: number;
+  why: string;
   watchlist: boolean;
 }
 
@@ -317,53 +318,63 @@ function holdDaysFor(age: number | null): number {
   return 30;
 }
 
+/** Whether the lowercased category contains any of the given substrings: one place for the category test the action and weekly routines both repeat. */
+function matchCategory(c: string, ...needles: string[]): boolean {
+  return needles.some((n) => c.includes(n));
+}
+
 /** The category's main action, in the words a farmer can follow. */
 function actionFor(p: SnapshotProtocol, capital: number, chain: string): string {
   const c = (p.category ?? '').toLowerCase();
   const name = p.name;
-  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return `Supply $${capital} of USDC to ${name} on ${chain} and keep the position open.`;
-  if (c.includes('leveraged farm')) return `Open a $${capital} leveraged farming position on ${name} on ${chain} at low leverage and keep it open.`;
-  if (c.includes('dex') || c.includes('liquidity manager')) return `Provide $${capital} of liquidity to ${name}'s main pool on ${chain} and keep the position open.`;
-  if (c.includes('yield aggregator') || c.includes('yield')) return `Deposit $${capital} of USDC into ${name}'s main yield vault on ${chain} and keep the shares.`;
-  if (c.includes('curator') || c.includes('allocator')) return `Deposit $${capital} into a ${name} vault on ${chain} and keep the shares.`;
-  if (c.includes('basis')) return `Deposit $${capital} of USDC into ${name}'s basis vault on ${chain} and keep the position open.`;
-  if (c.includes('staking') || c.includes('restak')) return `Stake $${capital} of the chain's staking asset through ${name} and keep the receipt.`;
-  if (c.includes('perpetual') || c.includes('derivative')) return `Deposit $${capital} of USDC as margin on ${name} and open one small hedge.`;
-  if (c.includes('prediction')) return `Fund $${capital} and place one market position on ${name}.`;
-  if (c.includes('launchpad')) return `Deposit $${capital} of USDC to join ${name}'s next launch allocation on ${chain}.`;
-  if (c.includes('farm')) return `Deposit $${capital} of USDC into ${name}'s main farm on ${chain} and keep the position open.`;
-  if (c.includes('stable')) return `Mint or deposit $${capital} of the stable asset through ${name} on ${chain}.`;
-  if (c.includes('rwa')) return `Mint $${capital} of the protocol's yield asset on ${chain} and hold it.`;
-  if (c.includes('insurance')) return `Buy $${capital} of cover from ${name} on ${chain} and keep the policy.`;
-  if (c.includes('indexes') || c.includes('index')) return `Buy $${capital} of ${name}'s index tokens on ${chain} and hold them.`;
-  if (c.includes('synthetic')) return `Mint $${capital} of synthetic assets through ${name} on ${chain} and hold them.`;
-  if (c.includes('options')) return `Buy one $${capital} option position on ${name} on ${chain}.`;
-  if (c.includes('payments') || c.includes('card')) return `Top up $${capital} through ${name} on ${chain} and spend from it once.`;
-  if (c.includes('chain')) return `Move $${capital} of USDC onto ${name} and use one of its apps.`;
-  if (c.includes('token locker')) return `Lock $${capital} of tokens in ${name} on ${chain} for the shortest term it offers.`;
-  if (c.includes('governance')) return `Join ${name}'s governance forum on ${chain} and vote in one off-chain poll.`;
-  if (c.includes('ai') || c.includes('agent')) return `Run one $${capital} task through ${name}'s agent on ${chain}.`;
+  if (matchCategory(c, 'lend', 'cdp', 'collateral')) return `Supply $${capital} of USDC to ${name} on ${chain} and keep the position open.`;
+  if (matchCategory(c, 'leveraged farm')) return `Open a $${capital} leveraged farming position on ${name} on ${chain} at low leverage and keep it open.`;
+  if (matchCategory(c, 'dex', 'liquidity manager')) return `Provide $${capital} of liquidity to ${name}'s main pool on ${chain} and keep the position open.`;
+  if (matchCategory(c, 'yield aggregator', 'yield')) return `Deposit $${capital} of USDC into ${name}'s main yield vault on ${chain} and keep the shares.`;
+  if (matchCategory(c, 'curator', 'allocator')) return `Deposit $${capital} into a ${name} vault on ${chain} and keep the shares.`;
+  if (matchCategory(c, 'basis')) return `Deposit $${capital} of USDC into ${name}'s basis vault on ${chain} and keep the position open.`;
+  if (matchCategory(c, 'staking', 'restak')) return `Stake $${capital} of the chain's staking asset through ${name} and keep the receipt.`;
+  if (matchCategory(c, 'perpetual', 'derivative')) return `Deposit $${capital} of USDC as margin on ${name} and open one small hedge.`;
+  if (matchCategory(c, 'prediction')) return `Fund $${capital} and place one market position on ${name}.`;
+  if (matchCategory(c, 'launchpad')) return `Deposit $${capital} of USDC to join ${name}'s next launch allocation on ${chain}.`;
+  if (matchCategory(c, 'farm')) return `Deposit $${capital} of USDC into ${name}'s main farm on ${chain} and keep the position open.`;
+  if (matchCategory(c, 'stable')) return `Mint or deposit $${capital} of the stable asset through ${name} on ${chain}.`;
+  if (matchCategory(c, 'rwa')) return `Mint $${capital} of the protocol's yield asset on ${chain} and hold it.`;
+  if (matchCategory(c, 'insurance')) return `Buy $${capital} of cover from ${name} on ${chain} and keep the policy.`;
+  if (matchCategory(c, 'indexes', 'index')) return `Buy $${capital} of ${name}'s index tokens on ${chain} and hold them.`;
+  if (matchCategory(c, 'synthetic')) return `Mint $${capital} of synthetic assets through ${name} on ${chain} and hold them.`;
+  if (matchCategory(c, 'options')) return `Buy one $${capital} option position on ${name} on ${chain}.`;
+  if (matchCategory(c, 'payments', 'card')) return `Top up $${capital} through ${name} on ${chain} and spend from it once.`;
+  if (matchCategory(c, 'chain')) return `Move $${capital} of USDC onto ${name} and use one of its apps.`;
+  if (matchCategory(c, 'token locker')) return `Lock $${capital} of tokens in ${name} on ${chain} for the shortest term it offers.`;
+  if (matchCategory(c, 'governance')) return `Join ${name}'s governance forum on ${chain} and vote in one off-chain poll.`;
+  if (matchCategory(c, 'ai', 'agent')) return `Run one $${capital} task through ${name}'s agent on ${chain}.`;
   return `Deposit $${capital} of USDC into ${name} on ${chain} and keep the position open.`;
 }
 
 /** The category's repeatable weekly action, so the plan is a routine, not one deposit. */
 function weeklyFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
-  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'Borrow a small amount against the supply and repay it, so the position shows both sides.';
-  if (c.includes('dex') || c.includes('liquidity manager')) return 'Swap a small amount through the pool and add the fees back to the position.';
-  if (c.includes('yield aggregator') || c.includes('yield')) return 'Harvest the vault yield and re-deposit it instead of withdrawing.';
-  if (c.includes('curator') || c.includes('allocator')) return 'Move a small amount between two of its vaults, so the activity spans more than one vault.';
-  if (c.includes('basis')) return 'Check the funding rate and rebalance the position if it has drifted.';
-  if (c.includes('staking') || c.includes('restak')) return 'Check the staking rewards and re-stake them instead of withdrawing.';
-  if (c.includes('perpetual') || c.includes('derivative')) return 'Open and close one small hedge, keeping the margin in place.';
-  if (c.includes('prediction')) return 'Settle one market position and open the next.';
-  if (c.includes('launchpad')) return 'Vote in one launch poll or join one allowlist the protocol opens.';
-  if (c.includes('stable')) return 'Mint a small amount of the stable asset and redeem it.';
-  if (c.includes('rwa')) return 'Check the yield accrual on the position and top it up by a small amount.';
-  if (c.includes('insurance')) return 'Check the cover terms and renew or extend the policy if it is close to expiry.';
-  if (c.includes('indexes') || c.includes('index')) return 'Rebalance the index holding once, to match the latest weights.';
-  if (c.includes('options')) return 'Roll one option position to the next expiry.';
+  if (matchCategory(c, 'lend', 'cdp', 'collateral')) return 'Borrow a small amount against the supply and repay it, so the position shows both sides.';
+  if (matchCategory(c, 'dex', 'liquidity manager')) return 'Swap a small amount through the pool and add the fees back to the position.';
+  if (matchCategory(c, 'yield aggregator', 'yield')) return 'Harvest the vault yield and re-deposit it instead of withdrawing.';
+  if (matchCategory(c, 'curator', 'allocator')) return 'Move a small amount between two of its vaults, so the activity spans more than one vault.';
+  if (matchCategory(c, 'basis')) return 'Check the funding rate and rebalance the position if it has drifted.';
+  if (matchCategory(c, 'staking', 'restak')) return 'Check the staking rewards and re-stake them instead of withdrawing.';
+  if (matchCategory(c, 'perpetual', 'derivative')) return 'Open and close one small hedge, keeping the margin in place.';
+  if (matchCategory(c, 'prediction')) return 'Settle one market position and open the next.';
+  if (matchCategory(c, 'launchpad')) return 'Vote in one launch poll or join one allowlist the protocol opens.';
+  if (matchCategory(c, 'stable')) return 'Mint a small amount of the stable asset and redeem it.';
+  if (matchCategory(c, 'rwa')) return 'Check the yield accrual on the position and top it up by a small amount.';
+  if (matchCategory(c, 'insurance')) return 'Check the cover terms and renew or extend the policy if it is close to expiry.';
+  if (matchCategory(c, 'indexes', 'index')) return 'Rebalance the index holding once, to match the latest weights.';
+  if (matchCategory(c, 'options')) return 'Roll one option position to the next expiry.';
   return 'Make one qualifying action, such as a deposit, a swap or a vote.';
+}
+
+/** The gas budget for the first deposit, from the position's size: a larger position is worth a higher gas budget, a smaller one is not. */
+function gasFor(capital: number): number {
+  return capital >= 150 ? 8 : 4;
 }
 
 /**
@@ -385,7 +396,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
     },
     {
       text: action,
-      cost: `$${capital} of capital and about $${capital >= 150 ? 8 : 4} of gas`,
+      cost: `$${capital} of capital and about $${gasFor(capital)} of gas`,
       time: '15 minutes to set up',
     },
     {
@@ -414,6 +425,43 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: '5 minutes',
     },
   ];
+}
+
+/** A dollar amount in the short form the dashboard uses: $434.9M, $1.2B, $930.6K. */
+function fmtMoney(n: number): string {
+  if (Math.abs(n) >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
+  if (Math.abs(n) >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
+  if (Math.abs(n) >= 1e3) return `$${Math.round(n / 1e3)}K`;
+  return `$${Math.round(n)}`;
+}
+
+/**
+ * Why this row ranks where it does, in one plain sentence, from the row's own
+ * figures: the TVL tier and its launch multiple, the seven-day growth, the age
+ * with no token, and the implied value those three produce. The dashboard
+ * carries it in data.js and shows it as the detail drawer's hover text, so a
+ * reader can see the model's reasoning for any rank without leaving the row.
+ * It is derived from the row after the board is ranked, so it never changes a
+ * rank, an implied value, or a farm step.
+ */
+export function rankExplanation(row: BoardRow): string {
+  const tier = row.tvl_usd >= MODEL.tier_large_usd ? 'large' : row.tvl_usd >= MODEL.tier_small_usd ? 'mid-size' : 'small';
+  const growth =
+    row.change_7d === null
+      ? 'seven-day growth unreported'
+      : row.change_7d >= 0
+        ? `up ${row.change_7d.toFixed(1)}% in seven days`
+        : `down ${Math.abs(row.change_7d).toFixed(1)}% in seven days`;
+  const age =
+    row.age_days === null
+      ? 'an age the snapshot does not list'
+      : row.age_days >= 365
+        ? `${(row.age_days / 365).toFixed(1)} years running with no token`
+        : `${row.age_days} days running with no token`;
+  return (
+    `${row.name} is a ${tier} protocol: ${fmtMoney(row.tvl_usd)} of TVL at a ${row.model.base_multiple} launch multiple, ` +
+    `${growth}, ${age}. Those three figures multiply to an implied value of ${fmtMoney(row.implied_value_usd)}.`
+  );
 }
 
 /** The live-token protocols, by market cap, for the dashboard's Live token view. */
@@ -450,6 +498,7 @@ export function radarRow(row: BoardRow): RadarRow {
     base_multiple: row.model.base_multiple,
     growth_multiplier: row.model.growth_multiplier,
     maturity_multiplier: row.model.maturity_multiplier,
+    why: rankExplanation(row),
     watchlist: false,
   };
 }

@@ -27,6 +27,23 @@
     if (days >= 365) return (days / 365).toFixed(1) + 'y';
     return Math.max(0, Math.round(days)) + 'd';
   }
+  // The short money form the model uses: $434.9M, $1.2B, $930.6K.
+  function fmtMoney(n) {
+    if (n === null || n === undefined || !isFinite(n)) return 'n/a';
+    if (Math.abs(n) >= 1e9) return '$' + (n / 1e9).toFixed(1) + 'B';
+    if (Math.abs(n) >= 1e6) return '$' + (n / 1e6).toFixed(1) + 'M';
+    if (Math.abs(n) >= 1e3) return '$' + Math.round(n / 1e3) + 'K';
+    return '$' + Math.round(n);
+  }
+  // The chains a protocol runs on, the first `limit` of them, or a neutral phrase when it names none.
+  function fmtChains(chains, limit) {
+    if (!chains || chains.length === 0) return 'an unnamed chain';
+    return limit ? chains.slice(0, limit).join(', ') : chains.join(', ');
+  }
+  // One place for the "category on chains" line the table and the drawer both show.
+  function fmtWhere(p, limit) {
+    return (p.category || 'Other') + ' on ' + fmtChains(p.chains, limit);
+  }
 
   // The model in two functions, the same arithmetic main.ts runs: the page
   // recomputes a row from the snapshot figures and checks the number board.json
@@ -43,6 +60,24 @@
     var maturity = model.maturity_floor + (Math.min(Math.max(age, 0), model.maturity_days) / model.maturity_days) * model.maturity_range;
     return Math.max(1, Math.round(row.tvl_usd * tieredMultiple(row.tvl_usd, model) * growthMult * maturity));
   }
+  // Why this row ranks where it does, from its own figures — the same derivation
+  // the model runs server-side. data.js carries it as row.why; this is the fallback
+  // when a row has none, so the page and the model never disagree.
+  function rankWhy(row) {
+    var tier = row.tvl_usd >= DATA.model.tier_large_usd ? 'large' : row.tvl_usd >= DATA.model.tier_small_usd ? 'mid-size' : 'small';
+    var growth = row.change_7d === null || row.change_7d === undefined
+      ? 'seven-day growth unreported'
+      : row.change_7d >= 0
+        ? 'up ' + row.change_7d.toFixed(1) + '% in seven days'
+        : 'down ' + Math.abs(row.change_7d).toFixed(1) + '% in seven days';
+    var age = row.age_days === null || row.age_days === undefined
+      ? 'an age the snapshot does not list'
+      : row.age_days >= 365
+        ? (row.age_days / 365).toFixed(1) + ' years running with no token'
+        : row.age_days + ' days running with no token';
+    return row.name + ' is a ' + tier + ' protocol: ' + fmtMoney(row.tvl_usd) + ' of TVL at a ' + row.base_multiple + ' launch multiple, ' + growth + ', ' + age + '. Those three figures multiply to an implied value of ' + fmtMoney(row.implied_value_usd) + '.';
+  }
+  function whyOf(row) { return row.why || rankWhy(row); }
 
   function el(tag, attrs) {
     var node = document.createElement(tag);
@@ -230,7 +265,7 @@
         return el('button', { type: 'button', class: 'hero-card', onclick: function () { openDetail(r.slug); } },
           el('span', { class: 'rank', text: 'Rank ' + r.rank + (r.watchlist ? ' · watchlist' : '') }),
           el('h3', { text: r.name }),
-          el('span', { class: 'value', text: fmtUsd(r.implied_value_usd) }),
+          el('span', { class: 'value', text: fmtUsd(r.implied_value_usd), title: whyOf(r) }),
           el('span', { class: 'meta', text: fmtUsd(r.tvl_usd) + ' TVL · ' + fmtPct(r.change_7d) + ' in 7 days · ' + fmtAge(r.age_days) + ' with no token' })
         );
       })
@@ -282,6 +317,14 @@
     return r.watchlist ? el('td', null, el('span', { class: 'watch', text: 'watchlist' })) : el('td', null, el('span', { class: 'status', text: 'no token' }));
   }
 
+  // One protocol's name cell: the name and, under it, the category and chains.
+  function nameCell(r) {
+    return el('td', null, el('div', { class: 'name' },
+      el('b', { text: r.name }),
+      el('span', { class: 'sub', text: fmtWhere(r, 2) })
+    ));
+  }
+
   function boardTable() {
     var list = sortedRows(rows());
     if (list.length === 0) {
@@ -303,10 +346,7 @@
         onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } }
       },
         el('td', { class: 'num', text: String(r.rank) }),
-        el('td', null, el('div', { class: 'name' },
-          el('b', { text: r.name }),
-          el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') })
-        )),
+        nameCell(r),
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
         el('td', { class: 'num ' + growthClass, text: growth }),
         el('td', { class: 'num', text: fmtAge(r.age_days) }),
@@ -342,7 +382,7 @@
     DATA.live.forEach(function (r) {
       tbody.appendChild(el('tr', null,
         el('td', { class: 'num', text: 'live' }),
-        el('td', null, el('div', { class: 'name' }, el('b', { text: r.name }), el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') }))),
+        nameCell(r),
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
         el('td', { class: 'num ' + (r.change_7d !== null && r.change_7d >= 0 ? 'pos' : 'neg'), text: fmtPct(r.change_7d) }),
         el('td', { class: 'num', text: fmtUsd(r.mcap_usd) }),
@@ -382,6 +422,61 @@
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
 
+  // Copy text to the clipboard: the async API first, the hidden textarea fallback
+  // when it is missing or refuses (a file page, a denied permission).
+  function copyText(text) {
+    var fallback = function () {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(area);
+      return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return Promise.resolve(); }, fallback);
+    }
+    return fallback();
+  }
+  // Copy the open protocol's farm plan as numbered lines, for pasting into a farm log.
+  function copyFarmSteps() {
+    if (!state.selected) return;
+    var row = DATA.rows.filter(function (r) { return r.slug === state.selected; })[0];
+    if (!row) return;
+    var lines = farmSteps(row).map(function (s, i) { return (i + 1) + '. ' + s; }).join('\n');
+    copyText(lines).then(function () {
+      var close = dialog.querySelector('.close');
+      if (!close) return;
+      var label = close.textContent;
+      close.textContent = 'Copied';
+      setTimeout(function () { close.textContent = label; }, 1200);
+    }).catch(function () { /* the clipboard is unavailable; the plan stays on screen */ });
+  }
+  // Keyboard navigation: j/k open the next/previous row's detail, c copies the open
+  // farm plan, g returns to the top. Typing in a field is never hijacked.
+  function rowByRank(rank) {
+    return DATA.rows.filter(function (r) { return r.rank === rank; })[0] || null;
+  }
+  function rankOf(slug) {
+    var found = DATA.rows.filter(function (r) { return r.slug === slug; })[0];
+    return found ? found.rank : 0;
+  }
+  function stepDetail(delta) {
+    var current = state.selected ? rankOf(state.selected) : 0;
+    var next = Math.min(DATA.board_size, Math.max(1, current + delta));
+    var row = rowByRank(next);
+    if (row) openDetail(row.slug);
+  }
+  function typing() {
+    var tag = document.activeElement && document.activeElement.tagName;
+    return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  }
+
   function openDetail(slug) {
     var row = DATA.rows.filter(function (r) { return r.slug === slug; })[0];
     if (!row) return;
@@ -394,7 +489,7 @@
       el('div', null,
         el('span', { class: 'brand-name', text: 'Rank ' + row.rank + ' of ' + DATA.board_size + (row.watchlist ? ' · watchlist' : '') }),
         el('h2', { id: 'detail-title', text: row.name }),
-        el('p', { class: 'sub', text: (row.category || 'Other') + ' on ' + (row.chains && row.chains.length ? row.chains.join(', ') : 'an unnamed chain') })
+        el('p', { class: 'sub', text: fmtWhere(row) })
       ),
       el('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: function () { dialog.close(); } })
     ));
@@ -407,7 +502,7 @@
         el('div', null, el('span', { text: 'Age with no token' }), el('b', { class: 'num', text: fmtAge(row.age_days) })),
         el('div', null, el('span', { text: 'Growth multiplier' }), el('b', { class: 'num', text: String(row.growth_multiplier) })),
         el('div', null, el('span', { text: 'Maturity multiplier' }), el('b', { class: 'num', text: String(row.maturity_multiplier) })),
-        el('div', { class: 'total' }, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
+        el('div', { class: 'total', title: whyOf(row) }, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
       ),
       el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(recomputed) + (recomputed === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' Rank ' + row.rank + ' of ' + DATA.board_size + ': ' + fmtUsd(row.tvl_usd) + ' of TVL at a ' + row.base_multiple + ' multiple, ' + fmtPct(row.change_7d) + ' in seven days, ' + fmtAge(row.age_days) + ' with no token. This is an estimate, not a price.' })
     ));
@@ -428,6 +523,16 @@
   }
 
   function render() {
+    // Keep the keyboard focus (and the caret) when the shell is rebuilt: typing in
+    // the search box re-renders on every keystroke, and losing focus after the first
+    // character would make the box unusable and send later keys to the page.
+    var focusId = document.activeElement && document.activeElement.id;
+    var selStart = null;
+    var selEnd = null;
+    if (focusId && document.activeElement && document.activeElement.selectionStart !== undefined) {
+      selStart = document.activeElement.selectionStart;
+      selEnd = document.activeElement.selectionEnd;
+    }
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(header());
@@ -440,12 +545,26 @@
     app.appendChild(shell);
     app.setAttribute('aria-busy', 'false');
     if (!dialog.isConnected) app.appendChild(dialog);
+    if (focusId) {
+      var refocus = document.getElementById(focusId);
+      if (refocus) {
+        refocus.focus();
+        if (selStart !== null && refocus.setSelectionRange) {
+          try { refocus.setSelectionRange(selStart, selEnd); } catch (e) { /* a select has no caret */ }
+        }
+      }
+    }
     if (state.selected) openDetail(state.selected);
   }
 
   readHash();
   render();
   window.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && dialog.open) dialog.close();
+    if (e.key === 'Escape' && dialog.open) { dialog.close(); return; }
+    if (typing() || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'j') stepDetail(1);
+    else if (e.key === 'k') stepDetail(-1);
+    else if (e.key === 'c' && dialog.open) copyFarmSteps();
+    else if (e.key === 'g') window.scrollTo(0, 0);
   });
 })();

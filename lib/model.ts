@@ -254,8 +254,12 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
   const missingWatchlist = snapshot.watchlist.filter((slug) => !index.has(slug));
   if (missingWatchlist.length > 0) throw new SnapshotError(`snapshot lacks watchlist slugs: ${missingWatchlist.slice(0, 5).join(', ')}`);
   // The radar ranks every eligible pre-token protocol in the snapshot: the
-  // watchlist and every other protocol whose token does not exist yet.
-  const chosen = snapshot.protocols.filter(isEligible);
+  // watchlist and every other protocol whose token does not exist yet. A
+  // watchlist slug is always ranked, even if the sealed snapshot's own figures
+  // now mark it ineligible (a token launched, a category moved): the gate
+  // requires every watchlist slug on the board, and dropping one fails the run.
+  const watch = new Set(snapshot.watchlist);
+  const chosen = snapshot.protocols.filter((p) => watch.has(p.slug) || isEligible(p));
   const scored = chosen.map((p) => {
     const { implied, multiple, growthPct, growthMult, maturityMult, age } = impliedValue(p, snapshot.as_of, model);
     return { p, implied, multiple, growthPct, growthMult, maturityMult, age };
@@ -542,15 +546,20 @@ export function parseSnapshot(text: string): Snapshot {
   const protocols = o.protocols.map((v, i) => {
     if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new SnapshotError(`snapshot.json's protocol ${i} is not an object`);
     const p = v as Record<string, unknown>;
-    if (typeof p.slug !== 'string' || typeof p.name !== 'string' || typeof p.tvl_usd !== 'number' || !Number.isFinite(p.tvl_usd)) {
-      throw new SnapshotError(`snapshot.json's protocol ${i} lacks a slug, a name or a TVL`);
+    if (typeof p.slug !== 'string' || typeof p.name !== 'string') {
+      throw new SnapshotError(`snapshot.json's protocol ${i} lacks a slug or a name`);
     }
+    // A TVL the sealed snapshot does not carry as a finite number (a protocol
+    // whose TVL DefiLlama reports as null) scores as zero instead of refusing
+    // the whole snapshot: it ranks last with an implied value of $1, and the
+    // board still covers the watchlist.
+    const tvl = typeof p.tvl_usd === 'number' && Number.isFinite(p.tvl_usd) ? p.tvl_usd : 0;
     return {
       slug: p.slug,
       name: p.name,
       category: typeof p.category === 'string' ? p.category : null,
       chains: Array.isArray(p.chains) ? p.chains.filter((c): c is string => typeof c === 'string') : [],
-      tvl_usd: p.tvl_usd,
+      tvl_usd: tvl,
       change_7d: typeof p.change_7d === 'number' && Number.isFinite(p.change_7d) ? p.change_7d : null,
       mcap_usd: typeof p.mcap_usd === 'number' && Number.isFinite(p.mcap_usd) ? p.mcap_usd : null,
       listed_at: typeof p.listed_at === 'string' ? p.listed_at : null,
